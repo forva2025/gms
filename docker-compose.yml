@@ -1,0 +1,202 @@
+version: "3.9"
+
+services:
+  # ─── Infrastructure ─────────────────────────────────────────────
+  mongodb:
+    image: mongo:7.0
+    container_name: gms-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-secret}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - gms-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: gms-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - gms-network
+
+  # ─── API Gateway ─────────────────────────────────────────────────
+  api-gateway:
+    build: ./services/api-gateway
+    container_name: gms-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - USER_SERVICE_URL=http://user-service:8002
+      - BIN_SERVICE_URL=http://bin-service:8003
+      - FLEET_SERVICE_URL=http://fleet-service:8004
+      - SCHEDULING_SERVICE_URL=http://scheduling-service:8005
+      - COLLECTION_SERVICE_URL=http://collection-service:8006
+      - CITIZEN_SERVICE_URL=http://citizen-service:8007
+      - ANALYTICS_SERVICE_URL=http://analytics-service:8008
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - redis
+    networks:
+      - gms-network
+
+  # ─── Auth Service ─────────────────────────────────────────────────
+  auth-service:
+    build: ./services/auth
+    container_name: gms-auth
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_auth?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+      - JWT_EXPIRES_IN=24h
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── User Service ─────────────────────────────────────────────────
+  user-service:
+    build: ./services/user-management
+    container_name: gms-users
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_users?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Bin Service ─────────────────────────────────────────────────
+  bin-service:
+    build: ./services/bin-management
+    container_name: gms-bins
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_bins?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Fleet Service ────────────────────────────────────────────────
+  fleet-service:
+    build: ./services/fleet
+    container_name: gms-fleet
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_fleet?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Scheduling Service ───────────────────────────────────────────
+  scheduling-service:
+    build: ./services/scheduling
+    container_name: gms-scheduling
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_scheduling?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+      - BIN_SERVICE_URL=http://bin-service:8003
+      - FLEET_SERVICE_URL=http://fleet-service:8004
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Collection Service ───────────────────────────────────────────
+  collection-service:
+    build: ./services/collection-events
+    container_name: gms-collection
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_collection?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Citizen Reporting Service ────────────────────────────────────
+  citizen-service:
+    build: ./services/citizen-reporting
+    container_name: gms-citizen
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_citizen?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Analytics Service ────────────────────────────────────────────
+  analytics-service:
+    build: ./services/analytics
+    container_name: gms-analytics
+    restart: unless-stopped
+    environment:
+      - MONGO_URI=mongodb://admin:secret@mongodb:27017/gms_analytics?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-supersecretkey}
+      - COLLECTION_SERVICE_URL=http://collection-service:8006
+      - BIN_SERVICE_URL=http://bin-service:8003
+    depends_on:
+      - mongodb
+    networks:
+      - gms-network
+
+  # ─── Frontend ─────────────────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: gms-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - api-gateway
+    networks:
+      - gms-network
+
+  # ─── Prometheus ───────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: gms-prometheus
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      - gms-network
+
+  # ─── Grafana ──────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: gms-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    networks:
+      - gms-network
+
+volumes:
+  mongo_data:
+
+networks:
+  gms-network:
+    driver: bridge

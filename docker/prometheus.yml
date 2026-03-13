@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'gms-auth'
+    static_configs:
+      - targets: ['auth-service:8001']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-bins'
+    static_configs:
+      - targets: ['bin-service:8003']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-fleet'
+    static_configs:
+      - targets: ['fleet-service:8004']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-scheduling'
+    static_configs:
+      - targets: ['scheduling-service:8005']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-collection'
+    static_configs:
+      - targets: ['collection-service:8006']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-citizen'
+    static_configs:
+      - targets: ['citizen-service:8007']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-analytics'
+    static_configs:
+      - targets: ['analytics-service:8008']
+    metrics_path: '/metrics'
+
+  - job_name: 'gms-api-gateway'
+    static_configs:
+      - targets: ['api-gateway:8000']
+    metrics_path: '/metrics'
